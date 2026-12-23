@@ -116,6 +116,31 @@ CASES = {
         r, "plugin.json", lambda d: d.__setitem__("version", "01.2.3")
     ),
     "a skill that is in one skills directory only": second_skill,
+    "a marketplace that forgets the connector": lambda r: edit_json(
+        r, ".agents/plugins/marketplace.json", lambda d: d["plugins"].pop()
+    ),
+    "a connector entry that installs the other plugin": lambda r: edit_json(
+        r,
+        ".cursor-plugin/marketplace.json",
+        lambda d: d["plugins"][1].__setitem__("source", "./plugins/curie"),
+    ),
+    "a connector that carries a token": lambda r: edit_json(
+        r,
+        "plugins/curie-connector/.mcp.json",
+        lambda d: d["mcpServers"]["curie"].__setitem__(
+            "headers", {"Authorization": "Bearer pasted"}
+        ),
+    ),
+    "a connector that points somewhere else": lambda r: edit_json(
+        r,
+        "plugins/curie-connector/mcp.json",
+        lambda d: d["mcpServers"]["curie"].__setitem__("url", "https://curie.is/mcp"),
+    ),
+    "a transport spelled the way the other file spells it": lambda r: edit_json(
+        r,
+        "plugins/curie-connector/mcp.json",
+        lambda d: d["mcpServers"]["curie"].__setitem__("type", "http"),
+    ),
     "an icon that kept its name through a resize": lambda r: (
         r / "assets/curie-beehive-icon-512.png"
     ).write_bytes(png(256, 256)),

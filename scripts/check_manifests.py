@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Prove this repository says one thing, and that each host would accept it.
 
-Every host reads a different manifest, so the plugin's name, version and
-description are written out six times, and the marketplace five. This checks
-they agree, that each one carries the fields its host reads, that every path
-and URL they name resolves inside this repository, that every copy of a skill
-is identical, and that every `curie` command a skill names is one the CLI
-ships.
+Every host reads a different manifest, so a plugin's name, version and
+description are written out up to six times, and the marketplace five. This
+checks they agree, that each one carries the fields its host reads, that every
+path and URL they name resolves inside this repository, that every copy of a
+skill is identical, that every `curie` command a skill names is one the CLI
+ships, and that the connector names Curie's server and carries no token.
 
 Two things are worth separating when reading a failure. Some checks come from
 a host's own documentation, and a failure means that host would refuse the
-plugin. The rest are this repository's own policy -- one plugin directory, one
+plugin. The rest are this repository's own policy -- two plugins, one
 hostname allowlist, the same metadata everywhere -- and a failure means we
 contradicted ourselves, not that anything is broken.
 
@@ -35,10 +35,25 @@ from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[1]
 
-PLUGIN = "curie"
 MARKETPLACE = "curie-plugins"
-PLUGIN_DIR = "plugins/curie"
-PLUGIN_SOURCE = f"./{PLUGIN_DIR}"
+
+# The skill that drives the CLI, and the connector for apps without a terminal.
+# The repository read as one plugin, which is what Gemini installs, is the
+# first of the two.
+PLUGIN = "curie"
+CONNECTOR = "curie-connector"
+PLUGIN_DIRS = {PLUGIN: "plugins/curie", CONNECTOR: "plugins/curie-connector"}
+
+# Where the connector points, and how each file spells it. Claude Code reads
+# .mcp.json and calls the transport http; the Agent Plugins schema, which the
+# other hosts read from mcp.json, calls the same transport streamable-http.
+CONNECTOR_SERVER = "curie"
+CONNECTOR_URL = "https://mcp.curie.is/mcp"
+CONNECTOR_FILES = {
+    "plugins/curie-connector/.mcp.json": "http",
+    "plugins/curie-connector/mcp.json": "streamable-http",
+}
+AGENT_PLUGINS_MCP_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json"
 
 # Semver, so a prerelease or a build tag passes and 01.2.3 does not.
 SEMVER = re.compile(
@@ -93,16 +108,31 @@ CLI_COMMANDS = {
 
 # Hosts we are allowed to fetch from. Anything else in a manifest or in a
 # skill is a supply-chain question waiting to be asked.
-ALLOWED_HOSTS = {"curie.is", "downloads.curie.is", "github.com", "agent-plugins.org"}
+ALLOWED_HOSTS = {
+    "curie.is",
+    "downloads.curie.is",
+    "mcp.curie.is",
+    "github.com",
+    "agent-plugins.org",
+}
 
-# Manifests that describe the plugin. Each host reads one of these.
+# Manifests that describe each plugin. Each host reads one of these.
 PLUGIN_MANIFESTS = {
-    "plugin.json": "agent-plugins",
-    "plugins/curie/plugin.json": "agent-plugins",
-    "plugins/curie/.claude-plugin/plugin.json": "claude",
-    "plugins/curie/.codex-plugin/plugin.json": "codex",
-    "plugins/curie/.cursor-plugin/plugin.json": "cursor",
-    "plugins/curie/.grok-plugin/plugin.json": "grok",
+    PLUGIN: {
+        "plugin.json": "agent-plugins",
+        "plugins/curie/plugin.json": "agent-plugins",
+        "plugins/curie/.claude-plugin/plugin.json": "claude",
+        "plugins/curie/.codex-plugin/plugin.json": "codex",
+        "plugins/curie/.cursor-plugin/plugin.json": "cursor",
+        "plugins/curie/.grok-plugin/plugin.json": "grok",
+    },
+    CONNECTOR: {
+        "plugins/curie-connector/plugin.json": "agent-plugins",
+        "plugins/curie-connector/.claude-plugin/plugin.json": "claude",
+        "plugins/curie-connector/.codex-plugin/plugin.json": "codex",
+        "plugins/curie-connector/.cursor-plugin/plugin.json": "cursor",
+        "plugins/curie-connector/.grok-plugin/plugin.json": "grok",
+    },
 }
 
 # Manifests that describe the marketplace this repository is.
@@ -256,11 +286,11 @@ def check_urls(rel: str, node: object) -> None:
             fail(f"{rel}: {node} is not a host this plugin should name")
 
 
-def check_plugin_manifests() -> dict[str, str]:
-    """Read every plugin manifest, and return the metadata they agree on."""
+def check_plugin_manifests(plugin: str) -> dict[str, str]:
+    """Read one plugin's manifests, and return the metadata they agree on."""
     seen: dict[str, set[str]] = {field: set() for field in OUR_PLUGIN_FIELDS}
 
-    for rel, host in PLUGIN_MANIFESTS.items():
+    for rel, host in PLUGIN_MANIFESTS[plugin].items():
         data = load(rel)
         if data is None:
             continue
@@ -300,7 +330,7 @@ def check_plugin_manifests() -> dict[str, str]:
         elif skills is not None:
             fail(f"{rel}: skills must be a string, and is {json.dumps(skills)}")
 
-        if not (plugin_root(rel) / "skills").is_dir():
+        if plugin == PLUGIN and not (plugin_root(rel) / "skills").is_dir():
             fail(f"{rel}: the host reads ./skills/ beside it, which is not here")
 
         interface = data.get("interface")
@@ -314,19 +344,19 @@ def check_plugin_manifests() -> dict[str, str]:
 
     for field in OUR_PLUGIN_FIELDS:
         if len(seen[field]) > 1:
-            fail(f"plugin {field} disagrees across manifests: {sorted(seen[field])}")
+            fail(f"{plugin}: {field} disagrees across manifests: {sorted(seen[field])}")
 
     agreed = {field: next(iter(seen[field]), "") for field in OUR_PLUGIN_FIELDS}
 
-    if agreed["name"] and agreed["name"] != PLUGIN:
-        fail(f"plugin name is {agreed['name']!r}, not {PLUGIN!r}")
+    if agreed["name"] and agreed["name"] != plugin:
+        fail(f"plugin name is {agreed['name']!r}, not {plugin!r}")
     if agreed["version"] and not SEMVER.match(agreed["version"]):
-        fail(f"plugin version {agreed['version']!r} is not a semver")
+        fail(f"{plugin}: version {agreed['version']!r} is not a semver")
 
     return agreed
 
 
-def check_source(rel: str, entry: dict) -> None:
+def check_source(rel: str, entry: dict, directory: str) -> None:
     """Where the marketplace entry says the plugin is, and whether it is."""
     source = entry.get("source")
     if isinstance(source, str):
@@ -342,13 +372,13 @@ def check_source(rel: str, entry: dict) -> None:
         fail(f"{rel}: the plugin entry needs a source")
         return
 
-    if path != PLUGIN_SOURCE:
-        fail(f"{rel}: plugin source is {path!r}, not {PLUGIN_SOURCE!r}")
-    elif not (ROOT / PLUGIN_DIR).is_dir():
+    if path != f"./{directory}":
+        fail(f"{rel}: plugin source is {path!r}, not './{directory}'")
+    elif not (ROOT / directory).is_dir():
         fail(f"{rel}: plugin source {path!r} does not exist")
 
 
-def check_marketplace_manifests(plugin: dict[str, str]) -> None:
+def check_marketplace_manifests(agreed: dict[str, dict[str, str]]) -> None:
     for rel, host in MARKETPLACE_MANIFESTS.items():
         data = load(rel)
         if data is None:
@@ -378,14 +408,17 @@ def check_marketplace_manifests(plugin: dict[str, str]) -> None:
             continue
 
         names = [p.get("name") for p in plugins if isinstance(p, dict)]
-        if names != [PLUGIN]:
-            fail(f"{rel}: lists {names}, expected [{PLUGIN!r}]")
+        if names != list(PLUGIN_DIRS):
+            fail(f"{rel}: lists {names}, expected {list(PLUGIN_DIRS)}")
 
         for entry in plugins:
             if not isinstance(entry, dict):
                 fail(f"{rel}: a plugin entry is not an object")
                 continue
-            check_source(rel, entry)
+            if entry.get("name") not in PLUGIN_DIRS:
+                continue  # The list above has already said so.
+            plugin = agreed[entry["name"]]
+            check_source(rel, entry, PLUGIN_DIRS[entry["name"]])
 
             if host == "codex":
                 policy = typed(f"{rel} entry", entry, "policy", dict)
@@ -413,6 +446,27 @@ def check_marketplace_manifests(plugin: dict[str, str]) -> None:
                         f"{rel}: the entry's {field} is {value!r}, and it "
                         f"overrides plugin.json, which says {plugin[field]!r}"
                     )
+
+
+def check_connector() -> None:
+    """Both spellings of the connector reach Curie's server, and only that.
+
+    The files are public and an install copies them as they are, so a header is
+    refused outright: the one thing it could hold is somebody's token.
+    """
+    for rel, transport in CONNECTOR_FILES.items():
+        data = load(rel)
+        if data is None:
+            continue
+        check_urls(rel, data)
+        if rel.endswith("/mcp.json") and data.get("$schema") != AGENT_PLUGINS_MCP_SCHEMA:
+            fail(f"{rel}: $schema must be {AGENT_PLUGINS_MCP_SCHEMA}")
+        servers = typed(rel, data, "mcpServers", dict)
+        if servers is None:
+            continue
+        expected = {CONNECTOR_SERVER: {"type": transport, "url": CONNECTOR_URL}}
+        if servers != expected:
+            fail(f"{rel}: mcpServers must be exactly {json.dumps(expected)}")
 
 
 def check_gemini(plugin: dict[str, str]) -> None:
@@ -599,10 +653,14 @@ def run_host_validators() -> None:
     rather than a warning someone has to notice.
     """
     checks = [
-        ("claude plugin", ["claude", "plugin", "validate", "--strict", str(ROOT / PLUGIN_DIR)]),
         ("claude marketplace", ["claude", "plugin", "validate", "--strict", str(ROOT)]),
-        ("grok plugin", ["grok", "plugin", "validate", str(ROOT / PLUGIN_DIR)]),
     ]
+    for name, directory in PLUGIN_DIRS.items():
+        path = str(ROOT / directory)
+        checks += [
+            (f"claude {name}", ["claude", "plugin", "validate", "--strict", path]),
+            (f"grok {name}", ["grok", "plugin", "validate", path]),
+        ]
     for label, argv in checks:
         if shutil.which(argv[0]) is None:
             notes.append(f"{label}: not installed, skipped")
@@ -618,9 +676,10 @@ def run_host_validators() -> None:
 
 
 def main(argv: list[str]) -> int:
-    plugin = check_plugin_manifests()
-    check_marketplace_manifests(plugin)
-    check_gemini(plugin)
+    agreed = {plugin: check_plugin_manifests(plugin) for plugin in PLUGIN_MANIFESTS}
+    check_marketplace_manifests(agreed)
+    check_connector()
+    check_gemini(agreed[PLUGIN])
     check_skills()
     check_required_files()
     check_assets()
@@ -636,11 +695,13 @@ def main(argv: list[str]) -> int:
             print(f"  - {problem}")
         return 1
 
-    print(
-        f"\nOK: {plugin['name']} {plugin['version']} agrees across "
-        f"{len(PLUGIN_MANIFESTS)} plugin manifests and "
-        f"{len(MARKETPLACE_MANIFESTS)} marketplaces."
-    )
+    print()
+    for name, manifests in PLUGIN_MANIFESTS.items():
+        print(
+            f"OK: {name} {agreed[name]['version']} agrees across "
+            f"{len(manifests)} plugin manifests and "
+            f"{len(MARKETPLACE_MANIFESTS)} marketplaces."
+        )
     return 0
 
 

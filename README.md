@@ -2,24 +2,35 @@
 
 # Curie plugins
 
-The official Curie plugin for coding agents. One install per host, and your
-agent can search your Curie library, read papers, write notes, and answer
-comments without leaving the terminal it is already in.
+The official Curie plugins for agents. One install per host, and your agent can
+search your Curie library, read papers, write notes, and answer comments without
+leaving the place it is already in.
 
-## What the plugin contains
+| Plugin | For | What it is |
+| --- | --- | --- |
+| `curie` | Agents with a terminal: Claude Code, Codex, Grok Build, Copilot CLI, Gemini CLI, Cursor | A skill that sets up the Curie CLI |
+| `curie-connector` | Apps without one: Claude on the web, desktop and phone, and ChatGPT | A connection to Curie's own server, `https://mcp.curie.is/mcp` |
 
-A skill, and nothing else. It tells your agent how to install the Curie CLI,
+One of the two is enough. If your agent can run commands, take `curie`: the CLI
+can do more, uploading files from your disk included.
+
+## What the plugins contain
+
+`curie` is a skill, and nothing else. It tells your agent how to install the Curie CLI,
 how to sign you in, and to run `curie skill` for the command manual. The manual
 is printed by the CLI itself, so it always matches the version on the machine
 and never goes stale in here.
 
-No binary is committed to this repository and the plugin downloads nothing on
+`curie-connector` is an address, and nothing else. The server behind it lists its
+own tools, so those never go stale in here either.
+
+No binary is committed to this repository and no plugin downloads anything on
 its own. The CLI is installed by the line Curie publishes at
 <https://curie.is/cli/prompt.md>, from `downloads.curie.is`, and the installer
 checks the published SHA-256 sum. Once installed, `curie` is on PATH and
 `curie update` keeps working as usual.
 
-## Install
+## Install in a coding agent
 
 | Host | Install, once per machine |
 | --- | --- |
@@ -34,6 +45,22 @@ checks the published SHA-256 sum. Once installed, `curie` is on PATH and
 In Claude Code, Codex, Grok Build and Copilot CLI these are ordinary shell
 commands, so an agent with permission to run commands can install the plugin
 itself.
+
+## Connect Claude or ChatGPT
+
+| App | Steps, once per account |
+| --- | --- |
+| Claude | Open [Connectors](https://claude.ai/customize/connectors), choose **Add**, then **Add custom connector**, and enter `https://mcp.curie.is/mcp`. |
+| Claude, as a plugin | Open [Plugins](https://claude.ai/customize/plugins), choose **Add**, then **Add marketplace**, and enter `CurieSocial/curie-plugins`. Then add **curie-connector**. |
+| ChatGPT | Open [Plugins](https://chatgpt.com/plugins), press the plus button, choose **Add custom MCP server**, and enter `https://mcp.curie.is/mcp`. |
+| Anything else that takes a remote MCP server | Give it `https://mcp.curie.is/mcp`. The transport is Streamable HTTP. |
+
+Then sign in to Curie when the app asks. On Claude's Team and Enterprise plans
+an Owner adds the connector first, and each member signs in with their own
+Curie account.
+
+A coding agent can use the connector too, by installing
+`curie-connector@curie-plugins` in place of `curie@curie-plugins`.
 
 ## For a team
 
@@ -56,12 +83,22 @@ CLI enterprises can push plugins to every client.
 
 ## What it runs, and what it reaches
 
+`curie`:
+
 - Runs `curl -fsSL https://downloads.curie.is/cli/install.sh | sh` once, if
   `curie` is not already installed, and then only `curie` commands.
 - Reaches `downloads.curie.is` for the install and for updates, `curie.is` for
   the published instructions, and the Curie API for your library.
-- Signs in through your browser or an email magic link. There is no token to
-  paste and none is stored in this repository.
+- Signs in through your browser or an email magic link.
+
+`curie-connector`:
+
+- Runs nothing on your machine.
+- Reaches `mcp.curie.is`, which acts in Curie as you and can do no more than
+  your account can.
+- Signs in through your browser.
+
+Neither asks you to paste a token, and none is stored in this repository.
 
 ## Layout
 
@@ -72,6 +109,9 @@ plugins/curie/.claude-plugin/         Claude Code
 plugins/curie/.codex-plugin/          Codex
 plugins/curie/.cursor-plugin/         Cursor
 plugins/curie/.grok-plugin/           Grok Build
+plugins/curie-connector/              the same manifests, for the connector
+plugins/curie-connector/.mcp.json     the server's address, for Claude Code
+plugins/curie-connector/mcp.json      the same address, for every other host
 .claude-plugin/marketplace.json       Claude Code, and Copilot CLI's fallback
 .github/plugin/marketplace.json       Copilot CLI's primary path
 .agents/plugins/marketplace.json      Codex
@@ -112,11 +152,15 @@ and `curie-beehive.svg` is the copy everything else scales.
 python3 scripts/check_manifests.py
 ```
 
-It proves every manifest agrees on the plugin name, version and description,
-that the marketplaces point at `plugins/curie`, that both copies of the skill
-are identical, that every `curie` command the skill names is one the CLI ships,
-and that each image is the format and the size its filename claims. CI runs it,
-along with `claude plugin validate ./plugins/curie`.
+It proves each plugin's manifests agree on its name, version and description,
+that the marketplaces point at both plugins, that both copies of the skill are
+identical, that every `curie` command the skill names is one the CLI ships, that
+the connector names Curie's server and carries no token, and that each image is
+the format and the size its filename claims. CI runs it, along with
+`claude plugin validate` on both plugins.
+
+A pull request also asks `mcp.curie.is` where to sign in. Hosts install from
+`main`, so a merge publishes, and a connector that answers nobody should not.
 
 ## Licence
 

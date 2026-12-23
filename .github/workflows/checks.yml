@@ -28,5 +28,16 @@ jobs:
         run: npm install -g @anthropic-ai/claude-code
       - name: Claude Code accepts the plugin
         run: claude plugin validate --strict ./plugins/curie
+      - name: Claude Code accepts the connector
+        run: claude plugin validate --strict ./plugins/curie-connector
       - name: Claude Code accepts the marketplace
         run: claude plugin validate --strict .
+
+  connector:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: The connector's server answers and says where to sign in
+        run: |
+          curl -fsS --retry 3 https://mcp.curie.is/.well-known/oauth-protected-resource \
+            | jq -e '.resource == "https://mcp.curie.is/mcp" and (.authorization_servers | length > 0)'
