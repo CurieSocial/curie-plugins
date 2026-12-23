@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "curie": {
+      "type": "http",
+      "url": "https://mcp.curie.is/mcp"
+    }
+  }
+}

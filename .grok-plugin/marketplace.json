@@ -15,6 +15,16 @@
         "type": "local",
         "path": "./plugins/curie"
       }
+    },
+    {
+      "name": "curie-connector",
+      "description": "Connect Curie to apps without a terminal, such as Claude and ChatGPT.",
+      "version": "0.1.0",
+      "category": "productivity",
+      "source": {
+        "type": "local",
+        "path": "./plugins/curie-connector"
+      }
     }
   ]
 }

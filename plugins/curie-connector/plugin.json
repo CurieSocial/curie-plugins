@@ -1,0 +1,12 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "curie-connector",
+  "version": "0.1.0",
+  "description": "Connect Curie to apps without a terminal, such as Claude and ChatGPT.",
+  "author": {
+    "name": "Curie Social",
+    "url": "https://curie.is"
+  },
+  "homepage": "https://curie.is",
+  "license": "MIT"
+}
